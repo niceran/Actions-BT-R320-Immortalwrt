@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# 99-system-defaults — Per-device system defaults
+# 99-system-defaults - Per-device system defaults
 #
 # These settings are safe to run at first boot.
 # Users can modify them via LuCI or CLI.
@@ -8,8 +8,10 @@
 # SECURITY NOTE: Passwords are NOT set here.
 # Set root password and WiFi key via LuCI after first boot.
 
-# Set hostname to bt-r320
-uci set system.@system[0].hostname='bt-r320'
+# Default device identity. Tailscale uses the system hostname for its
+# machine name unless overridden later by the administrator.
+uci set system.@system[0].hostname='Lwrt'
+uci set system.@system[0].description='Lwrt'
 
 # Set timezone to Asia/Shanghai (adjust as needed)
 uci set system.@system[0].timezone='CST-8'
@@ -17,3 +19,42 @@ uci set system.@system[0].tzoff='8'
 
 # Apply settings
 uci commit system
+
+# Default Wi-Fi SSID prefix. ImmortalWrt/mac80211 generates
+# "ImmortalWrt" (or "ImmortalWrt_<suffix>") on first boot, before
+# uci-defaults run. Replace that prefix with "Lwrt" while keeping any
+# generated suffix; for plain defaults use a band suffix so 2.4G and 5G
+# remain distinguishable.
+wifi_changed=0
+for s in $(uci show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.]*\)\.ssid=.*/\1/p'); do
+	old=$(uci -q get "wireless.$s.ssid")
+	[ -n "$old" ] || continue
+
+	case "$old" in
+		Lwrt*)
+			continue
+			;;
+		ImmortalWrt_*|OpenWrt_*)
+			new="Lwrt_${old#*_}"
+			;;
+		*)
+			dev=$(uci -q get "wireless.$s.device")
+			band=$(uci -q get "wireless.$dev.band")
+			case "$band" in
+				2g|2.4g) new='Lwrt_2.4G' ;;
+				5g)      new='Lwrt_5G' ;;
+				6g)      new='Lwrt_6G' ;;
+				*)       new='Lwrt' ;;
+			esac
+			;;
+	esac
+
+	if [ "$old" != "$new" ]; then
+		uci set "wireless.$s.ssid=$new"
+		wifi_changed=1
+	fi
+done
+
+[ "$wifi_changed" = 1 ] && uci commit wireless
+
+exit 0

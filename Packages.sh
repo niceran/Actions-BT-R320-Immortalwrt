@@ -110,7 +110,8 @@ UPDATE_PACKAGE "passwall2" "Openwrt-Passwall/openwrt-passwall2" "main" "pkg"
 # UPDATE_PACKAGE "ssr-plus" "fw876/helloworld" "master"
 
 # Utility packages
-# UPDATE_PACKAGE "luci-app-tailscale" "asvow/luci-app-tailscale" "main"
+# Tailscale daemon comes from the packages feed; this is its LuCI UI.
+UPDATE_PACKAGE "luci-app-tailscale" "asvow/luci-app-tailscale" "main"
 
 # Replaced: luci-app-zerotier → easytier (lighter, modern mesh VPN)
 UPDATE_PACKAGE "easytier" "EasyTier/luci-app-easytier" "main" "pkg"

@@ -8,11 +8,14 @@
 
 - 自动拉取 ImmortalWrt 24.10 / Linux 6.6 源码进行编译
 - 适配 Globitel BT-R320 eMMC 版本
+- **支持 Yuzhii0718 U-Boot（default / stock eMMC GPT 布局）引导**
 - 支持 GitHub Actions 手动触发云编译
 - 自动上传编译产物到 GitHub Actions Artifact
 - 可自动发布固件到 GitHub Releases
-- 集成 LuCI Argon 主题与 Argon 配置页面
-- 包含 eMMC、USB、NVMe、EXT4、F2FS 等常用存储支持
+- **默认使用 LuCI Vantage 主题 + 仪表盘**（固定 v1.3.0），同时保留 Argon 作为备用
+- 内置 Tailscale 及 LuCI 管理页面
+- 默认主机名 / 设备名称与 Wi-Fi SSID 前缀统一为 `Lwrt`
+- 包含 eMMC、USB、EXT4、F2FS 等常用存储支持
 
 ## 适配设备
 
@@ -34,8 +37,15 @@
 ├── .github/workflows/              # GitHub Actions 工作流
 │   └── bt-r320-24.10-6.6.yml        # 主编译工作流
 ├── dts/                             # 设备树与镜像定义
-│   ├── mt7981b-globitel-bt-r320-emmc.dts
-│   └── filogic.mk
+│   ├── mt7981b-bt-r320.dts          # 内核 DTS（compatible: bt,r320）
+│   └── filogic.mk                   # Device/bt_r320 镜像定义覆盖
+├── files/etc/uci-defaults/          # 首次启动配置
+│   ├── 99-system-defaults           # Lwrt 名称/主机名/Wi-Fi 前缀
+│   ├── 99-yuzhii-uboot.sh           # Yuzhii U-Boot bootargs 兜底
+│   └── zzzz-vantage-theme           # 强制 Vantage 为默认主题
+├── yuzhii/                          # Yuzhii U-Boot 适配资料
+│   ├── mt7981-bt-r320-gpt.json      # eMMC GPT 分区表
+│   └── README.md                    # 引导与刷机说明
 ├── bt-r320.config                   # OpenWrt/ImmortalWrt 编译配置
 ├── build.sh                         # 编译前自定义脚本
 ├── diy-part1.sh                     # feeds 更新前自定义脚本
@@ -108,28 +118,58 @@ Actions -> Build bt-r320 ImmortalWrt 24.10-6.6 -> Run workflow
 本项目使用自定义 DTS 文件：
 
 ```text
-dts/mt7981b-globitel-bt-r320-emmc.dts
+dts/mt7981b-bt-r320.dts
 ```
 
-该文件描述 BT-R320 的核心硬件信息，包括：
+编译时会覆盖上游的 `target/linux/mediatek/dts/mt7981b-bt-r320.dts`，并复用上游的
+`Device/bt_r320` 名字（由 `dts/filogic.mk` 覆盖镜像定义）。关键约定：
 
-- 内存布局
-- GPIO 按键
-- 状态灯与无线灯
-- 以太网与 PHY
-- eMMC 存储
-- SPI NOR / SPI NAND
-- USB
-- Wi-Fi
-- PCIe / NVMe
+- `compatible` 第一项为 `bt,r320`，因此 `board_name` 为 `bt,r320`，可直接复用上游
+  `mediatek/filogic` 的 LED、网络与 sysupgrade 逻辑；
+- 内存按实际 1GB DDR4 声明；
+- MAC 从 `factory` 分区的 `0x24` / `0x2a` 读取，Wi-Fi EEPROM 从 `0x0` 读取；
+- 内核使用 FIT 格式，U-Boot 从 GPT `kernel` 分区加载；
+- rootfs 使用 squashfs，剩余空间作为 overlay，通过 `root=PARTLABEL=rootfs` 挂载。
 
 如果修改 DTS，请重点检查：
 
-- 所有 alias 是否引用了实际存在的标签
+- `compatible` 顺序（第一项决定 `board_name`）
 - `pinctrl-0` 引用的节点是否已在 `&pio` 中定义
 - `nvmem-cells` 引用的 Factory / EEPROM / MAC 节点是否存在
-- `compatible` 是否与板级脚本中的设备名一致
 - 花括号、分号、节点层级是否符合 DTS 语法
+
+## Yuzhii U-Boot 支持
+
+本固件面向 **Yuzhii0718 U-Boot 的 default / stock eMMC GPT 布局**，不适配
+`ubootmod` / `ubi` / `openwrt` 变体。要点：
+
+| 项目 | 值 |
+| --- | --- |
+| GPT 定义 | `yuzhii/mt7981-bt-r320-gpt.json` |
+| U-Boot env | GPT 分区 `u-boot-env`，整盘 `0x400000`，大小 `0x80000` |
+| kernel | GPT 分区 `kernel`，起始 `0x880000`，32 MiB，FIT 镜像 |
+| rootfs | GPT 分区 `rootfs`，起始 `0x2880000` |
+| 启动参数 | `root=PARTLABEL=rootfs rootwait console=ttyS0,115200n8` |
+| U-Boot 文件 | `bl2-mt7981_bt_r320_SP2_*.img` + `fip-mt7981_bt_r320_SP2-Yuzhii-dhcpd_*.bin` |
+
+`build.sh` 会把 `uboot-envtools` 中的 `bt,r320` 从 FIT/NMBM 分支移到 eMMC 分支，
+使 `fw_setenv` / `fw_printenv` 正确指向 `u-boot-env` 分区。首次启动的
+`99-yuzhii-uboot.sh` 仅会在 `bootargs` 缺失时写入兜底值，不改动 `bootcmd`。
+
+完整的刷机顺序、Web UI 地址与备份建议见 [`yuzhii/README.md`](yuzhii/README.md)。
+
+## 默认主题、名称与 Tailscale
+
+| 项目 | 默认值 | 说明 |
+| --- | --- | --- |
+| LuCI 主题 | [Vantage](https://github.com/anothaDev/luci-theme-vantage) | 固定 `v1.3.0`，通过 feed 接入；`zzzz-vantage-theme` 在首次启动时强制选中，之后可自由切换 |
+| Vantage 仪表盘 | `luci-app-vantage` | 登录后默认落地页，显示网络链路、CPU/内存、Wi-Fi、客户端、端口与防火墙状态，含中文翻译 |
+| 主机名 / 设备名称 | `Lwrt` | 同时作为 system description 与 Tailscale 默认机器名 |
+| Wi-Fi SSID | `Lwrt`、`Lwrt_2.4G`、`Lwrt_5G` | 由 `99-system-defaults` 替换首次启动时生成的 `ImmortalWrt` 前缀；若原 SSID 带随机后缀则保留为 `Lwrt_<后缀>` |
+| Tailscale | `tailscale` + `luci-app-tailscale` | 守护进程来自 `immortalwrt/packages` feed，LuCI 页面来自 `asvow/luci-app-tailscale`，含中文翻译 |
+
+`diy-part1.sh` 负责加入 Vantage feed，`Packages.sh` 负责拉取 Tailscale 的 LuCI 页面。
+首次开机后仍需在 LuCI 的 Tailscale 页面登录并加入你的 tailnet；固件不预置任何密钥。
 
 ## 刷机前准备
 

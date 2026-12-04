@@ -1,0 +1,14 @@
+#!/bin/sh
+#
+# zzzz-vantage-theme - make Vantage the default LuCI theme on first boot.
+#
+# The theme package registers and selects itself from
+# /etc/uci-defaults/30_luci-theme-vantage. Some firmware images also ship a
+# theme override, so this script sorts last and wins deterministically.
+# It runs only once; changing the theme later in LuCI is never overwritten.
+
+uci -q set luci.themes.Vantage=/luci-static/vantage
+uci -q set luci.main.mediaurlbase=/luci-static/vantage
+uci -q commit luci
+
+exit 0
