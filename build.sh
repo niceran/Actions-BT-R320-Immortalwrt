@@ -88,20 +88,157 @@ PY
 log "uboot-envtools configured for Yuzhii u-boot-env partition"
 
 # ---------------------------------------------------------------------------
-# 4. Runtime U-Boot environment helper (installed via files/ overlay).
+# 4. First-boot uci-defaults.
+#
+#    The workflow runs "mv files openwrt/files" before this script, so the
+#    repo-level overlay is normally already installed under $OPENWRT_DIR/files.
+#    Check that location first. If a helper was not uploaded at all, generate
+#    a known-good copy here so the build never fails and the requested
+#    defaults (Lwrt naming + Vantage theme) are still present in the image.
 # ---------------------------------------------------------------------------
-ENV_HOOK_SRC="$WORKSPACE/files/etc/uci-defaults/99-yuzhii-uboot.sh"
-ENV_HOOK_DST="$OPENWRT_DIR/files/etc/uci-defaults/99-yuzhii-uboot.sh"
-if [ -f "$ENV_HOOK_SRC" ]; then
-  install -m 0755 "$ENV_HOOK_SRC" "$ENV_HOOK_DST"
-  log "installed U-Boot env uci-default"
-elif [ -f "$ENV_HOOK_DST" ]; then
-  chmod +x "$ENV_HOOK_DST"
-  log "U-Boot env uci-default already present"
-else
-  echo "[ERROR] Missing 99-yuzhii-uboot.sh" >&2
-  exit 1
-fi
+install_default() {
+  local name="$1"
+  local src="$WORKSPACE/files/etc/uci-defaults/$name"
+  local dst="$OPENWRT_DIR/files/etc/uci-defaults/$name"
+
+  mkdir -p "$(dirname "$dst")"
+
+  if [ -f "$src" ]; then
+    install -m 0755 "$src" "$dst"
+    log "installed $name from repo overlay"
+    return
+  fi
+
+  if [ -f "$dst" ]; then
+    chmod +x "$dst"
+    log "$name already present"
+    return
+  fi
+
+  case "$name" in
+    99-yuzhii-uboot.sh)
+      cat > "$dst" <<'YUZ_EOF'
+#!/bin/sh
+#
+# 99-yuzhii-uboot.sh - make firmware bootargs explicit for Yuzhii U-Boot
+#
+# Yuzhii's stock-layout U-Boot normally supplies:
+#   bootargs=root=PARTLABEL=rootfs rootwait
+# If that variable is missing (e.g. after env reset), set a safe fallback.
+# We deliberately do NOT touch bootcmd/bootconf: those belong to U-Boot.
+
+[ -x /usr/sbin/fw_printenv ] || exit 0
+[ -x /usr/sbin/fw_setenv ] || exit 0
+[ -r /etc/config/ubootenv ] || exit 0
+
+cur="$(fw_printenv -n bootargs 2>/dev/null || true)"
+case "$cur" in
+	*PARTLABEL=rootfs*)
+		# Already correct, nothing to do.
+		;;
+	*)
+		fw_setenv bootargs "root=PARTLABEL=rootfs rootwait console=ttyS0,115200n8" 2>/dev/null || true
+		;;
+esac
+
+exit 0
+YUZ_EOF
+      ;;
+    99-system-defaults)
+      cat > "$dst" <<'SYS_EOF'
+#!/bin/sh
+#
+# 99-system-defaults - Per-device system defaults
+#
+# These settings are safe to run at first boot.
+# Users can modify them via LuCI or CLI.
+#
+# SECURITY NOTE: Passwords are NOT set here.
+# Set root password and WiFi key via LuCI after first boot.
+
+# Default device identity. Tailscale uses the system hostname for its
+# machine name unless overridden later by the administrator.
+uci set system.@system[0].hostname='Lwrt'
+uci set system.@system[0].description='Lwrt'
+
+# Set timezone to Asia/Shanghai (adjust as needed)
+uci set system.@system[0].timezone='CST-8'
+uci set system.@system[0].tzoff='8'
+
+# Apply settings
+uci commit system
+
+# Default Wi-Fi SSID prefix. ImmortalWrt/mac80211 generates
+# "ImmortalWrt" (or "ImmortalWrt_<suffix>") on first boot, before
+# uci-defaults run. Replace that prefix with "Lwrt" while keeping any
+# generated suffix; for plain defaults use a band suffix so 2.4G and 5G
+# remain distinguishable.
+wifi_changed=0
+for s in $(uci show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.]*\)\.ssid=.*/\1/p'); do
+	old=$(uci -q get "wireless.$s.ssid")
+	[ -n "$old" ] || continue
+
+	case "$old" in
+		Lwrt*)
+			continue
+			;;
+		ImmortalWrt_*|OpenWrt_*)
+			new="Lwrt_${old#*_}"
+			;;
+		*)
+			dev=$(uci -q get "wireless.$s.device")
+			band=$(uci -q get "wireless.$dev.band")
+			case "$band" in
+				2g|2.4g) new='Lwrt_2.4G' ;;
+				5g)      new='Lwrt_5G' ;;
+				6g)      new='Lwrt_6G' ;;
+				*)       new='Lwrt' ;;
+			esac
+			;;
+	esac
+
+	if [ "$old" != "$new" ]; then
+		uci set "wireless.$s.ssid=$new"
+		wifi_changed=1
+	fi
+done
+
+[ "$wifi_changed" = 1 ] && uci commit wireless
+
+exit 0
+SYS_EOF
+      ;;
+    zzzz-vantage-theme)
+      cat > "$dst" <<'VNT_EOF'
+#!/bin/sh
+#
+# zzzz-vantage-theme - make Vantage the default LuCI theme on first boot.
+#
+# The theme package registers and selects itself from
+# /etc/uci-defaults/30_luci-theme-vantage. Some firmware images also ship a
+# theme override, so this script sorts last and wins deterministically.
+# It runs only once; changing the theme later in LuCI is never overwritten.
+
+uci -q set luci.themes.Vantage=/luci-static/vantage
+uci -q set luci.main.mediaurlbase=/luci-static/vantage
+uci -q commit luci
+
+exit 0
+VNT_EOF
+      ;;
+    *)
+      echo "[ERROR] No built-in fallback for $name" >&2
+      return 1
+      ;;
+  esac
+
+  chmod 0755 "$dst"
+  log "generated $name fallback (missing from repo overlay)"
+}
+
+install_default 99-yuzhii-uboot.sh
+install_default 99-system-defaults
+install_default zzzz-vantage-theme
 
 # ---------------------------------------------------------------------------
 # 5. LuCI Argon theme (kept from the original build).

@@ -156,6 +156,11 @@ dts/mt7981b-bt-r320.dts
 使 `fw_setenv` / `fw_printenv` 正确指向 `u-boot-env` 分区。首次启动的
 `99-yuzhii-uboot.sh` 仅会在 `bootargs` 缺失时写入兜底值，不改动 `bootcmd`。
 
+工作流会先把仓库的 `files/` 移到 `openwrt/files/` 再执行 `build.sh`。现在
+`build.sh` 会先检查 `openwrt/files/etc/uci-defaults/`；即使 `files/` 目录漏传，
+也会自动生成 `99-yuzhii-uboot.sh`、`99-system-defaults` 和 `zzzz-vantage-theme`，
+不会因缺少单个脚本而中断编译。已存在的脚本不会被覆盖。
+
 完整的刷机顺序、Web UI 地址与备份建议见 [`yuzhii/README.md`](yuzhii/README.md)。
 
 ## 默认主题、名称与 Tailscale
