@@ -14,6 +14,7 @@
 - 可自动发布固件到 GitHub Releases
 - **默认使用 LuCI Vantage 主题 + 仪表盘**（固定 v1.3.0），同时保留 Argon 作为备用
 - 内置 Tailscale 及 LuCI 管理页面
+- 内置 [NetWiz 网络设置向导](https://github.com/huchd0/luci-app-netwiz)（v1.7.5，含简繁中文）
 - 默认主机名 / 设备名称与 Wi-Fi SSID 前缀统一为 `Lwrt`
 - 包含 eMMC、USB、EXT4、F2FS 等常用存储支持
 
@@ -166,7 +167,7 @@ dts/mt7981b-bt-r320.dts
 
 完整的刷机顺序、Web UI 地址与备份建议见 [`yuzhii/README.md`](yuzhii/README.md)。
 
-## 默认主题、名称与 Tailscale
+## 默认主题、名称与内置应用
 
 | 项目 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -175,8 +176,10 @@ dts/mt7981b-bt-r320.dts
 | 主机名 / 设备名称 | `Lwrt` | 同时作为 system description 与 Tailscale 默认机器名 |
 | Wi-Fi SSID | `Lwrt`、`Lwrt_2.4G`、`Lwrt_5G` | 由 `99-system-defaults` 替换首次启动时生成的 `ImmortalWrt` 前缀；若原 SSID 带随机后缀则保留为 `Lwrt_<后缀>` |
 | Tailscale | `tailscale` + `luci-app-tailscale` | 守护进程来自 `immortalwrt/packages` feed，LuCI 页面来自 `asvow/luci-app-tailscale`，含中文翻译 |
+| NetWiz | `luci-app-netwiz` | 极简网络设置向导，固定 `v1.7.5`，通过 feed 接入，含简体/繁体中文翻译 |
 
-`diy-part1.sh` 负责加入 Vantage feed，`Packages.sh` 负责拉取 Tailscale 的 LuCI 页面。
+`diy-part1.sh` 负责加入 Vantage 与 NetWiz feed，`Packages.sh` 负责拉取 Tailscale 的 LuCI 页面。
+NetWiz 是纯脚本应用，无需额外编译依赖；在 LuCI 菜单末尾的「网络向导」中打开。
 首次开机后仍需在 LuCI 的 Tailscale 页面登录并加入你的 tailnet；固件不预置任何密钥。
 
 ## 刷机前准备
