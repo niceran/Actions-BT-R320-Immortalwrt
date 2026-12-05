@@ -47,6 +47,32 @@ else
   log "Device/bt_r320 override already present"
 fi
 
+# filogic.mk redefines DTS_DIR to .../boot/dts/mediatek, so the device must
+# point DEVICE_DTS_DIR back at target/linux/mediatek/dts (where we installed
+# the DTS above). Older copies of our override omitted this line.
+python3 - "$MK_DST" <<'MKFIX_EOF'
+import sys
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as f:
+    data = f.read()
+
+marker = "Yuzhii U-Boot stock GPT layout"
+pos = data.find(marker)
+if pos < 0:
+    raise SystemExit("filogic.mk: bt_r320 override marker not found")
+
+block = data[pos:]
+if "DEVICE_DTS_DIR := ../dts" not in block:
+    needle = "  DEVICE_DTS := mt7981b-bt-r320\n"
+    if needle not in block:
+        raise SystemExit("filogic.mk: DEVICE_DTS line not found in override")
+    block = block.replace(needle, needle + "  DEVICE_DTS_DIR := ../dts\n", 1)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(data[:pos] + block)
+    print("[bt-r320] fixed DEVICE_DTS_DIR in Device/bt_r320 override")
+MKFIX_EOF
+
 # ---------------------------------------------------------------------------
 # 3. U-Boot environment access.
 #

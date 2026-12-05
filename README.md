@@ -122,7 +122,10 @@ dts/mt7981b-bt-r320.dts
 ```
 
 编译时会覆盖上游的 `target/linux/mediatek/dts/mt7981b-bt-r320.dts`，并复用上游的
-`Device/bt_r320` 名字（由 `dts/filogic.mk` 覆盖镜像定义）。关键约定：
+`Device/bt_r320` 名字（由 `dts/filogic.mk` 覆盖镜像定义）。注意 `filogic.mk`
+第 1 行把 `DTS_DIR` 改成了内核源码里的 `.../dts/mediatek`，所以设备定义必须保留
+`DEVICE_DTS_DIR := ../dts`，让 DTB 从 `target/linux/mediatek/dts/` 编译；
+`build.sh` 也会自动补上这一行。关键约定：
 
 - `compatible` 第一项为 `bt,r320`，因此 `board_name` 为 `bt,r320`，可直接复用上游
   `mediatek/filogic` 的 LED、网络与 sysupgrade 逻辑；

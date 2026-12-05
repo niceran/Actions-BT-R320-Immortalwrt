@@ -1,11 +1,18 @@
-# BT-R320 固件仓库手动覆盖说明（v2）
+# BT-R320 固件仓库手动覆盖说明（v3）
 
 ## 重要
-旧包 `bt-r320-manual-overwrite-fixed.zip` 已作废，请只用本包。
-本包修复了 GitHub Actions 报 `[ERROR] Missing 99-yuzhii-uboot.sh` 的问题：
-`build.sh` 现在会先检查工作流已移动的 `openwrt/files/etc/uci-defaults/`；
-若该目录里缺少 `99-yuzhii-uboot.sh`、`99-system-defaults`、`zzzz-vantage-theme`，
-会自动生成内置兜底版本，编译不再中断。已经存在的脚本不会被覆盖。
+旧包 `bt-r320-manual-overwrite-v2.zip` 及更早的包已作废，请只用本包。
+本包修复了编译报错：
+`cc1: fatal error: .../arch/arm64/boot/dts/mediatek/mt7981b-bt-r320.dts: No such file or directory`
+
+根因：`target/linux/mediatek/image/filogic.mk` 第 1 行把 `DTS_DIR` 改成
+`$(DTS_DIR)/mediatek`；上游 `Device/bt_r320` 用 `DEVICE_DTS_DIR := ../dts`
+指回 `target/linux/mediatek/dts/`，而旧版覆盖定义漏了这一行，导致编译去
+内核源码目录找 DTS。本包已补上：
+
+    DEVICE_DTS_DIR := ../dts
+
+`build.sh` 也会自动检查并补上这一行，即使误传旧版 filogic.mk 也不会再犯。
 
 ## 一、用本包覆盖/新增以下文件（20 个）
 
@@ -30,8 +37,8 @@ files/etc/uci-defaults/zzzz-vantage-theme
 yuzhii/README.md
 yuzhii/mt7981-bt-r320-gpt.json
 
-建议仍然把整个 `files/` 目录一并上传；这样主机名、Wi-Fi 前缀和默认主题
-都能按仓库中的脚本生效，而不是依赖 build.sh 的兜底。
+请务必覆盖 `dts/filogic.mk`、`dts/mt7981b-bt-r320.dts` 和 `build.sh`。
+建议仍把整个 `files/` 目录一起上传。
 
 ## 二、删除以下旧文件（5 个）
 

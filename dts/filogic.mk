@@ -8,6 +8,7 @@ define Device/bt_r320
   DEVICE_VENDOR := Globitel
   DEVICE_MODEL := BT-R320
   DEVICE_DTS := mt7981b-bt-r320
+  DEVICE_DTS_DIR := ../dts
   DEVICE_PACKAGES := kmod-usb3 kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware \
     automount coremark blkid blockdev fdisk f2fsck mkf2fs kmod-fs-f2fs \
     kmod-mmc e2fsprogs kmod-fs-ext4 exfat-mkfs dosfstools f2fs-tools
