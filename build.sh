@@ -234,6 +234,23 @@ done
 exit 0
 SYS_EOF
       ;;
+    01-disable-uevent-helper)
+      cat > "$dst" <<'UEVENT_EOF'
+#!/bin/sh
+#
+# 01-disable-uevent-helper - prevent the legacy uevent helper crash.
+#
+# procd handles uevents over netlink. /sbin/hotplug does not exist on this
+# image, but Linux 6.6 can still crash while preparing the helper environment
+# for variable-heavy uevents if the helper path is nonempty.
+# The kernel patch fixes the root cause; clearing this at boot is a safety net.
+
+[ -w /proc/sys/kernel/hotplug ] || exit 0
+printf '' > /proc/sys/kernel/hotplug 2>/dev/null || true
+
+exit 0
+UEVENT_EOF
+      ;;
     zzzz-vantage-theme)
       cat > "$dst" <<'VNT_EOF'
 #!/bin/sh
@@ -265,9 +282,53 @@ VNT_EOF
 install_default 99-yuzhii-uboot.sh
 install_default 99-system-defaults
 install_default zzzz-vantage-theme
+install_default 01-disable-uevent-helper
 
 # ---------------------------------------------------------------------------
-# 5. LuCI Argon theme (kept from the original build).
+# 5. Kernel uevent-helper crash fix (BT-R320 auto-reboot).
+#
+#    Linux 6.6.133 can crash in kernel_execve() when CONFIG_UEVENT_HELPER
+#    is enabled with a nonempty helper path and a uevent carries enough
+#    variables: add_uevent_var() fills all 64 envp slots without leaving
+#    room for the NULL terminator. Install the upstream one-line fix as a
+#    kernel patch and neutralise the (nonexistent) /sbin/hotplug helper.
+# ---------------------------------------------------------------------------
+PATCH_SRC="$WORKSPACE/patches/kernel/912-kobject-uevent-reserve-envp-terminator.patch"
+PATCH_DIR="$OPENWRT_DIR/target/linux/generic/hack-6.6"
+PATCH_DST="$PATCH_DIR/912-kobject-uevent-reserve-envp-terminator.patch"
+[ -f "$PATCH_SRC" ] || { echo "[ERROR] Missing $PATCH_SRC" >&2; exit 1; }
+mkdir -p "$PATCH_DIR"
+if [ -f "$PATCH_DST" ] && cmp -s "$PATCH_SRC" "$PATCH_DST"; then
+  log "kernel uevent patch already installed"
+else
+  cp -f "$PATCH_SRC" "$PATCH_DST"
+  log "installed kernel uevent patch -> target/linux/generic/hack-6.6/"
+fi
+
+KERNEL_CONFIG="$OPENWRT_DIR/target/linux/generic/config-6.6"
+python3 - "$KERNEL_CONFIG" <<'KCFG_EOF'
+import sys
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as f:
+    data = f.read()
+
+needle = 'CONFIG_UEVENT_HELPER_PATH="/sbin/hotplug"\n'
+replacement = 'CONFIG_UEVENT_HELPER_PATH=""\n'
+
+if replacement in data:
+    print("[bt-r320] uevent helper path already neutralised")
+elif needle in data:
+    data = data.replace(needle, replacement, 1)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(data)
+    print("[bt-r320] neutralised uevent helper path in kernel config")
+else:
+    raise SystemExit("config-6.6: UEVENT_HELPER_PATH line not found")
+KCFG_EOF
+
+# ---------------------------------------------------------------------------
+# 6. LuCI Argon theme (kept from the original build).
 # ---------------------------------------------------------------------------
 rm -rf "$OPENWRT_DIR/feeds/luci/themes/luci-theme-argon" \
        "$OPENWRT_DIR/package/luci-theme-argon" 2>/dev/null || true
@@ -281,7 +342,7 @@ git clone --depth=1 https://github.com/jerrykuku/luci-app-argon-config.git \
 log "argon theme installed"
 
 # ---------------------------------------------------------------------------
-# 6. Firmware image prefix.
+# 7. Firmware image prefix.
 # ---------------------------------------------------------------------------
 python3 - "$OPENWRT_DIR/include/image.mk" <<'PY'
 import sys

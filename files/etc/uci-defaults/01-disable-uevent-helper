@@ -1,0 +1,13 @@
+#!/bin/sh
+#
+# 01-disable-uevent-helper - prevent the legacy uevent helper crash.
+#
+# procd handles uevents over netlink. /sbin/hotplug does not exist on this
+# image, but Linux 6.6 can still crash while preparing the helper environment
+# for variable-heavy uevents if the helper path is nonempty.
+# The kernel patch fixes the root cause; clearing this at boot is a safety net.
+
+[ -w /proc/sys/kernel/hotplug ] || exit 0
+printf '' > /proc/sys/kernel/hotplug 2>/dev/null || true
+
+exit 0

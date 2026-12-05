@@ -15,6 +15,7 @@
 - **默认使用 LuCI Vantage 主题 + 仪表盘**（固定 v1.3.0），同时保留 Argon 作为备用
 - 内置 Tailscale 及 LuCI 管理页面
 - 内置 [NetWiz 网络设置向导](https://github.com/huchd0/luci-app-netwiz)（v1.7.5，含简繁中文）
+- **修复 Linux 6.6 uevent helper 内核崩溃导致的自动重启**（内核补丁 + 运行时兜底）
 - 默认主机名 / 设备名称与 Wi-Fi SSID 前缀统一为 `Lwrt`
 - 包含 eMMC、USB、EXT4、F2FS 等常用存储支持
 
@@ -40,7 +41,10 @@
 ├── dts/                             # 设备树与镜像定义
 │   ├── mt7981b-bt-r320.dts          # 内核 DTS（compatible: bt,r320）
 │   └── filogic.mk                   # Device/bt_r320 镜像定义覆盖
+├── patches/kernel/                  # 编译期自动应用的内核补丁
+│   └── 912-kobject-uevent-reserve-envp-terminator.patch
 ├── files/etc/uci-defaults/          # 首次启动配置
+│   ├── 01-disable-uevent-helper     # 清空失效的 uevent helper（防重启兜底）
 │   ├── 99-system-defaults           # Lwrt 名称/主机名/Wi-Fi 前缀
 │   ├── 99-yuzhii-uboot.sh           # Yuzhii U-Boot bootargs 兜底
 │   └── zzzz-vantage-theme           # 强制 Vantage 为默认主题
@@ -162,10 +166,34 @@ dts/mt7981b-bt-r320.dts
 
 工作流会先把仓库的 `files/` 移到 `openwrt/files/` 再执行 `build.sh`。现在
 `build.sh` 会先检查 `openwrt/files/etc/uci-defaults/`；即使 `files/` 目录漏传，
-也会自动生成 `99-yuzhii-uboot.sh`、`99-system-defaults` 和 `zzzz-vantage-theme`，
-不会因缺少单个脚本而中断编译。已存在的脚本不会被覆盖。
+也会自动生成 `99-yuzhii-uboot.sh`、`99-system-defaults`、`zzzz-vantage-theme` 和
+`01-disable-uevent-helper`，不会因缺少单个脚本而中断编译。已存在的脚本不会被覆盖。
 
 完整的刷机顺序、Web UI 地址与备份建议见 [`yuzhii/README.md`](yuzhii/README.md)。
+
+## 内核自动重启修复
+
+本固件修复了 BT-R320 在 Linux 6.6.133 上出现的**无规律自动重启**。根因是
+`CONFIG_UEVENT_HELPER=y` 且 helper 路径指向不存在的 `/sbin/hotplug`：当某个 uevent
+携带足够多的环境变量时，`lib/kobject_uevent.c` 的 `add_uevent_var()` 会把 64 个
+`envp` 槽占满而不留 NULL 终止符，随后 `kernel_execve()` 越界读取并触发空指针 Oops，
+`panic=3` 使设备 3 秒后重启。pstore 中的调用栈为
+`__pi_strnlen → copy_string_kernel → kernel_execve → call_usermodehelper_exec_async`。
+
+修复分两层：
+
+1. **编译期**：`build.sh` 把
+   `patches/kernel/912-kobject-uevent-reserve-envp-terminator.patch` 安装到
+   `target/linux/generic/hack-6.6/`，由 OpenWrt 构建系统自动应用。补丁把
+   `env->envp_idx >= ARRAY_SIZE(env->envp)` 改为
+   `env->envp_idx >= ARRAY_SIZE(env->envp) - 1`，为终止符保留最后一个槽位。
+   同时把 `target/linux/generic/config-6.6` 中的
+   `CONFIG_UEVENT_HELPER_PATH` 置为空，直接禁用失效的 helper。
+2. **运行时**：首次启动脚本 `01-disable-uevent-helper` 清空
+   `/proc/sys/kernel/hotplug`。procd 通过 netlink 处理 uevent，不依赖该 helper。
+
+两层措施互不冲突；即使漏传 `patches/` 目录，`build.sh` 也会因找不到补丁而明确报错，
+避免编译出仍会重启的固件。
 
 ## 默认主题、名称与内置应用
 

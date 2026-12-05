@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ruide Cao <caoruide123@gmail.com>
+Date: Mon, 23 Nov 2026 16:16:49 +0000
+Subject: kobject: reserve an envp slot for the terminator
+
+add_uevent_var() currently allows envp_idx to reach ARRAY_SIZE(envp).
+This fills the final pointer slot without leaving room for the NULL
+terminator expected by usermode helper consumers.
+
+With CONFIG_UEVENT_HELPER enabled and a nonempty helper path, a uevent
+with enough variables makes kernel_execve() scan beyond envp and
+dereference arbitrary data as a string pointer, causing a fatal Oops
+and an automatic reboot.
+
+Reserve the final slot so an environment is always terminated.
+
+Cc: stable@vger.kernel.org
+Signed-off-by: Ruide Cao <caoruide123@gmail.com>
+Signed-off-by: Ren Wei <weir@gmail.com>
+---
+ lib/kobject_uevent.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+--- a/lib/kobject_uevent.c
++++ b/lib/kobject_uevent.c
+@@ -671,7 +671,7 @@ int add_uevent_var(struct kobj_uevent_env *env, const char *format, ...)
+ 	va_list args;
+ 	int len;
+ 
+-	if (env->envp_idx >= ARRAY_SIZE(env->envp)) {
++	if (env->envp_idx >= ARRAY_SIZE(env->envp) - 1) {
+ 		WARN(1, KERN_ERR "add_uevent_var: too many keys\n");
+ 		return -ENOMEM;
+ 	}
+-- 
+2.47.3
