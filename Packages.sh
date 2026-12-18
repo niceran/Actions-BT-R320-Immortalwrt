@@ -102,6 +102,15 @@ UPDATE_VERSION() {
 }
 
 # ============================================================================
+# MTK EasyMesh (MAP / wapp / bs20) - matches closed-source mtwifi-cfg driver
+# ============================================================================
+# NOTE: upstream repos are archived but still cloneable. Both repo roots are
+#       single-package dirs, so cloning into package/ with no "pkg"/"name"
+#       special handling is correct.
+UPDATE_PACKAGE "luci-app-mtk-easymesh" "yyyyy114514/luci-app-mtk-easymesh" "main"
+UPDATE_PACKAGE "luci-app-mtk-easymesh-i18n-zhcn" "yyyyy114514/luci-app-mtk-easymesh-i18n-zhcn" "main"
+
+# ============================================================================
 # Proxy & networking packages
 # ============================================================================
 # UPDATE_PACKAGE "openclash" "vernesong/OpenClash" "dev" "pkg"

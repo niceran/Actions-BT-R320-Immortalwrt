@@ -205,10 +205,18 @@ dts/mt7981b-bt-r320.dts
 | Wi-Fi SSID | `Lwrt`、`Lwrt_2.4G`、`Lwrt_5G` | 由 `99-system-defaults` 替换首次启动时生成的 `ImmortalWrt` 前缀；若原 SSID 带随机后缀则保留为 `Lwrt_<后缀>` |
 | Tailscale | `tailscale` + `luci-app-tailscale` | 守护进程来自 `immortalwrt/packages` feed，LuCI 页面来自 `asvow/luci-app-tailscale`，含中文翻译 |
 | NetWiz | `luci-app-netwiz` | 极简网络设置向导，固定 `v1.7.5`，通过 feed 接入，含简体/繁体中文翻译 |
+| MTK EasyMesh | `luci-app-mtk-easymesh` | MT798x 闭源 `mtwifi-cfg` 驱动的 EasyMesh（MAP/wapp/bs20）控制面板，含独立中文语言包；仅支持 MT7981/7986 闭源驱动 |
+| FRP 客户端 | `frpc` + `luci-app-frpc` | frp 内网穿透客户端（feeds 内置 v0.51.3），含 LuCI 管理页与简体中文翻译 |
 
 `diy-part1.sh` 负责加入 Vantage 与 NetWiz feed，`Packages.sh` 负责拉取 Tailscale 的 LuCI 页面。
 NetWiz 是纯脚本应用，无需额外编译依赖；在 LuCI 菜单末尾的「网络向导」中打开。
 首次开机后仍需在 LuCI 的 Tailscale 页面登录并加入你的 tailnet；固件不预置任何密钥。
+
+### MTK EasyMesh 与 FRP 客户端
+
+- `Packages.sh` 会从 `yyyyy114514/luci-app-mtk-easymesh`（含 `luci-app-mtk-easymesh-i18n-zhcn`）拉取两个仓库到 `openwrt/package/`，上游仓库已归档但仍可克隆。
+- EasyMesh 依赖 `mtwifi-cfg` + `mtwifi-wapp` + `lua-cjson`，均已在 `bt-r320.config` 中启用；**仅适用于闭源 mtwifi 驱动**，与开源 `wpad-mesh`/batman-adv 方案互斥，不要同时启用 `luci-app-mtk`。编译进固件后在 LuCI → 网络 → EasyMesh 配置。
+- `frpc` / `luci-app-frpc` / `luci-i18n-frpc-zh-cn` 来自 `immortalwrt/packages` 与 `immortalwrt/luci` 的 `openwrt-24.10` feed，无需额外仓库。默认未启用服务，需在 LuCI → 服务 → Frp 客户端内填写服务端地址与 token 后启用。
 
 ## 刷机前准备
 
