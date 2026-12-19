@@ -44,6 +44,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Normalize shell scripts line endings
+        run: |
+          # Upstream repo stores some .sh files with CRLF, which breaks the
+          # /bin/bash shebang on Ubuntu. Strip CR before any script is run.
+          find . -type f -name '*.sh' -exec sed -i 's/\r$//' {} +
 
       - name: 释放前空间
         if: (!cancelled())
