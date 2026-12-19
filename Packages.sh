@@ -102,13 +102,24 @@ UPDATE_VERSION() {
 }
 
 # ============================================================================
-# MTK EasyMesh (MAP / wapp / bs20) - matches closed-source mtwifi-cfg driver
+# XxEasyMesh 2.0.3 - prebuilt aarch64 controller/agent (replaces mtk-easymesh)
 # ============================================================================
-# NOTE: upstream repos are archived but still cloneable. Both repo roots are
-#       single-package dirs, so cloning into package/ with no "pkg"/"name"
-#       special handling is correct.
-UPDATE_PACKAGE "luci-app-mtk-easymesh" "yyyyy114514/luci-app-mtk-easymesh" "main"
-UPDATE_PACKAGE "luci-app-mtk-easymesh-i18n-zhcn" "yyyyy114514/luci-app-mtk-easymesh-i18n-zhcn" "main"
+# Source lives in a subfolder of a large repo, so sparse-clone only that folder.
+# The upstream .init/.config files are CRLF; normalize them before packaging,
+# otherwise /etc/init.d/xxeasymesh fails with "bad interpreter" on the router.
+rm -rf ./xxeasymesh ./xxeasymesh-src
+git clone --depth=1 --filter=blob:none --no-checkout --single-branch --branch main \
+    https://github.com/qwe-qaq/Actions-OpenWrt-AN758X.git ./xxeasymesh-src
+(
+    cd ./xxeasymesh-src || exit 1
+    git sparse-checkout init --cone
+    git sparse-checkout set packages/xxeasymesh
+    git checkout
+)
+mv ./xxeasymesh-src/packages/xxeasymesh ./xxeasymesh
+rm -rf ./xxeasymesh-src
+find ./xxeasymesh/src -type f \( -name '*.sh' -o -name '*.init' -o -name '*.config' -o -name '*.json' \) \
+    -exec sed -i 's/\r$//' {} +
 
 # ============================================================================
 # Proxy & networking packages
