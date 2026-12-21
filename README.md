@@ -205,7 +205,7 @@ dts/mt7981b-bt-r320.dts
 | Wi-Fi SSID | `Lwrt`、`Lwrt_2.4G`、`Lwrt_5G` | 由 `99-system-defaults` 替换首次启动时生成的 `ImmortalWrt` 前缀；若原 SSID 带随机后缀则保留为 `Lwrt_<后缀>` |
 | Tailscale | `tailscale` + `luci-app-tailscale` | 守护进程来自 `immortalwrt/packages` feed，LuCI 页面来自 `asvow/luci-app-tailscale`，含中文翻译 |
 | NetWiz | `luci-app-netwiz` | 极简网络设置向导，固定 `v1.7.5`，通过 feed 接入，含简体/繁体中文翻译 |
-| XxEasyMesh | `xxeasymesh` + `luci-app-xxeasymesh` | EasyMesh R2 控制器/代理守护进程（预编译 aarch64 二进制，2.0.3），内置 Web UI :7890；并加入 LuCI 概览页（服务 → XxEasyMesh）；替代原 mtk-easymesh |
+| XxEasyMesh | `xxeasymesh` + `luci-app-xxeasymesh` + 兼容层 | EasyMesh R2 控制器/代理守护进程（预编译 aarch64 二进制，2.0.3），内置 Web UI :7890；加入 LuCI 概览页（服务 → XxEasyMesh）；固件内置 `files/usr/share/xxeasymesh-compat/` 兼容层，修复闭源 mtwifi 下 WiFi 信息不上报与模板 SSID 不生效的问题；替代原 mtk-easymesh |
 | FRP 客户端 | `frpc` + `luci-app-frpc` | frp 内网穿透客户端（feeds 内置 v0.51.3），含 LuCI 管理页与简体中文翻译 |
 
 `diy-part1.sh` 负责加入 Vantage 与 NetWiz feed，`Packages.sh` 负责拉取 Tailscale 的 LuCI 页面。
@@ -220,6 +220,15 @@ NetWiz 是纯脚本应用，无需额外编译依赖；在 LuCI 菜单末尾的�
 - 守护进程自带 Web 管理界面 `http://<路由器IP>:7890/`；同时可用 LuCI → 服务 → XxEasyMesh 查看状态。默认 `enabled=1`，开机自启；依赖 `nftables` + `kmod-nft-bridge` + `ubus` + `jshn` + `rpcd`，相关配置已启用。
 - 这是与 mtk-easymesh（wapp/bs20）**二选一**的方案：已移除 `luci-app-mtk-easymesh` 及其语言包和 `mtwifi-wapp`，避免两套 EasyMesh 同时改写无线配置。XxEasyMesh 通过 UCI/ubus 与 hostapd 交互，实际联网效果需在真机验证。
 - `frpc` / `luci-app-frpc` / `luci-i18n-frpc-zh-cn` 来自 `immortalwrt/packages` 与 `immortalwrt/luci` 的 `openwrt-24.10` feed，无需额外仓库。默认未启用服务，需在 LuCI → 服务 → Frp 客户端内填写服务端地址与 token 后启用。
+
+#### XxEasyMesh 兼容层（已随固件固化）
+
+BT-R320 用闭源 mtwifi 驱动，与预编译 `xxeasymeshd` 的标准 OpenWrt HAL 假设不兼容。固件通过 `files/` overlay 内置了在真机验证过的两处修复，无需刷机后手动操作：
+
+- **WiFi 信息上报**：mtwifi 的 hostapd 只注册全局 `hostapd` ubus 对象，没有 `hostapd.<接口名>` 对象（且闭源驱动无 nl80211，`iw dev` 不可用），导致 Agent 读不到本地 BSS，主节点显示 `has_wifi:false`、`bsses:null`。兼容层用 ucode（`hostapd-compat.uc`）发布 `hostapd.ra0` / `hostapd.rax0` 对象，实现 `get_status` / `get_clients`，数据取自 `iwinfo` ubus。修复后主节点能看到本机的 Radio/BSS、信道、客户端，信道规划与漫游引导恢复正常。
+- **模板 SSID 生效**：`xxeasymeshd` 把控制器下发的模板写进通用 `default_radio0/1` section，但这些 section 在 mtwifi 下没有真实 netdev（ifname 为 `0`），实际广播走 `default_MT7981_1_1/2`。`sync-template.sh` 守护进程检测模板变化后，把 ssid/encryption/key 镜像到真实 section 并按需重载对应 radio（仅在字段变化时动作，平时零 reload）；重载后会补一次 `ip link set ra0/rax0 up`，避免闭源驱动把接口留在 DOWN。
+- **开机自启**：`/etc/init.d/xxeasymesh-compat`（`START=90`，早于 xxeasymesh 的 `95`）用 procd 托管两个守护进程并支持异常自动拉起，`60-xxeasymesh-compat` 在首次启动时 enable 服务。
+- 相关文件：`files/etc/init.d/xxeasymesh-compat`、`files/etc/uci-defaults/60-xxeasymesh-compat`、`files/usr/share/xxeasymesh-compat/hostapd-compat.uc`、`files/usr/share/xxeasymesh-compat/sync-template.sh`。若以后换用开源 `wpad`/mac80211 驱动或上游修复了 HAL，可移除这一层。
 
 ## 刷机前准备
 
