@@ -8,5 +8,33 @@ if [ -x /etc/init.d/xxeasymesh-compat ]; then
 	/etc/init.d/xxeasymesh-compat enable >/dev/null 2>&1
 fi
 
+# The prebuilt xxeasymeshd writes the controller WiFi template to the standard
+# OpenWrt sections wireless.default_radio0/1 and device options to
+# wireless.radio0/1. On a clean mtwifi flash only default_MT7981_1_1/2 exist,
+# so every template write fails with "uci: Invalid argument" and tx_guard
+# rolls back forever. Create disabled placeholder sections so the agent has
+# somewhere to write; sync-template.sh mirrors the values to the real
+# default_MT7981_1_1/2 sections and reloads those radios.
+# disabled=1 stops netifd from starting a second hostapd on the same phy
+# (which would leave ifname "0" and break real broadcasting).
+for i in 0 1; do
+	phy=ra0; band=2g
+	[ "$i" = "1" ] && { phy=rax0; band=5g; }
+	uci -q get "wireless.radio$i" >/dev/null 2>&1 || {
+		uci set "wireless.radio$i=wifi-device"
+		uci set "wireless.radio$i.type=mtwifi"
+		uci set "wireless.radio$i.phy=$phy"
+		uci set "wireless.radio$i.band=$band"
+		uci set "wireless.radio$i.disabled=1"
+	}
+	uci -q get "wireless.default_radio$i" >/dev/null 2>&1 || {
+		uci set "wireless.default_radio$i=wifi-iface"
+		uci set "wireless.default_radio$i.device=radio$i"
+		uci set "wireless.default_radio$i.network=lan"
+		uci set "wireless.default_radio$i.mode=ap"
+	}
+done
+uci commit wireless
+
 # This script is one-shot; uci-defaults framework removes it after success.
 exit 0

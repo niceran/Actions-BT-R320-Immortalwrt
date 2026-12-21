@@ -1,0 +1,21 @@
+#!/bin/sh
+# Fix "passwd: bad salt" on LuCI password change.
+# Root cause: busybox passwd defaults to sha256, but this firmware's musl crypt()
+# only supports MD5 ($1$). LuCI's luci.sys.user.setpasswd() calls "busybox passwd"
+# without -a, so changing the admin password via the web UI always fails.
+# Patch that one call site to force -a md5 (verified working). Idempotent.
+SYSLUA=/usr/lib/lua/luci/sys.lua
+if [ -f "$SYSLUA" ] && grep -q 'busybox passwd %s' "$SYSLUA" && ! grep -q 'busybox passwd -a md5' "$SYSLUA"; then
+	sed -i 's@busybox passwd %s@busybox passwd -a md5 %s@' "$SYSLUA"
+fi
+
+# Ensure DNS works out of the box: some builds leave dnsmasq without a usable
+# upstream (127.0.0.1 returns REFUSED), which also blocks opkg and NTP.
+if [ -n "$(uci -q get dhcp.@dnsmasq[0].server)" ] || [ -z "$(uci -q get dhcp.@dnsmasq[0].resolvfile)" ]; then
+	uci -q delete dhcp.@dnsmasq[0].server
+	uci add_list dhcp.@dnsmasq[0].server='223.5.5.5'
+	uci add_list dhcp.@dnsmasq[0].server='119.29.29.29'
+	uci commit dhcp
+fi
+
+exit 0

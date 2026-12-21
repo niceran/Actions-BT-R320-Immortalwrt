@@ -223,12 +223,17 @@ NetWiz 是纯脚本应用，无需额外编译依赖；在 LuCI 菜单末尾的�
 
 #### XxEasyMesh 兼容层（已随固件固化）
 
-BT-R320 用闭源 mtwifi 驱动，与预编译 `xxeasymeshd` 的标准 OpenWrt HAL 假设不兼容。固件通过 `files/` overlay 内置了在真机验证过的两处修复，无需刷机后手动操作：
+BT-R320 用闭源 mtwifi 驱动，与预编译 `xxeasymeshd` 的标准 OpenWrt HAL 假设不兼容。固件通过 `files/` overlay 内置了在真机验证过的三处修复，无需刷机后手动操作：
 
 - **WiFi 信息上报**：mtwifi 的 hostapd 只注册全局 `hostapd` ubus 对象，没有 `hostapd.<接口名>` 对象（且闭源驱动无 nl80211，`iw dev` 不可用），导致 Agent 读不到本地 BSS，主节点显示 `has_wifi:false`、`bsses:null`。兼容层用 ucode（`hostapd-compat.uc`）发布 `hostapd.ra0` / `hostapd.rax0` 对象，实现 `get_status` / `get_clients`，数据取自 `iwinfo` ubus。修复后主节点能看到本机的 Radio/BSS、信道、客户端，信道规划与漫游引导恢复正常。
-- **模板 SSID 生效**：`xxeasymeshd` 把控制器下发的模板写进通用 `default_radio0/1` section，但这些 section 在 mtwifi 下没有真实 netdev（ifname 为 `0`），实际广播走 `default_MT7981_1_1/2`。`sync-template.sh` 守护进程检测模板变化后，把 ssid/encryption/key 镜像到真实 section 并按需重载对应 radio（仅在字段变化时动作，平时零 reload）；重载后会补一次 `ip link set ra0/rax0 up`，避免闭源驱动把接口留在 DOWN。
-- **开机自启**：`/etc/init.d/xxeasymesh-compat`（`START=90`，早于 xxeasymesh 的 `95`）用 procd 托管两个守护进程并支持异常自动拉起，`60-xxeasymesh-compat` 在首次启动时 enable 服务。
-- 相关文件：`files/etc/init.d/xxeasymesh-compat`、`files/etc/uci-defaults/60-xxeasymesh-compat`、`files/usr/share/xxeasymesh-compat/hostapd-compat.uc`、`files/usr/share/xxeasymesh-compat/sync-template.sh`。若以后换用开源 `wpad`/mac80211 驱动或上游修复了 HAL，可移除这一层。
+- **模板 SSID 生效**：`xxeasymeshd` 把控制器下发的模板写进通用 `default_radio0/1` section，但这些 section 在 mtwifi 下没有真实 netdev（ifname 为 `0`），实际广播走 `default_MT7981_1_1/2`。`sync-template.sh` 守护进程检测模板变化后，把 ssid/encryption/key 镜像到真实 section 并按需重载对应 radio（仅在字段变化时动作，平时零 reload）；重载后会补一次 `ip link set ra0/rax0 up`，避免闭源驱动把接口留在 DOWN。`60-xxeasymesh-compat` 在首次启动时创建 `radio0/1`（`disabled=1`）与 `default_radio0/1` 占位 section，让 Agent 的 `uci set wireless.default_radioX.*` 不再报 `Invalid argument`（否则 tx_guard 会无限回滚）；占位 device 禁用是为了避免 netifd 在同一 phy 上启动第二个 hostapd 导致真实接口变成 `ifname 0`。
+- **节点显示真实主机名**：预编译 `xxeasymeshd` 上报固定的 `vendor_name="XxEasyMesh OpenWrt Native Node"`，从不发送系统主机名，主节点 UI 因此把本机显示为 `xx_openwrt`，无法在前端代码里改（前端 JS 编译进二进制）。`hostname-display.sh` 从 `/proc/sys/kernel/hostname` 和本机 AL MAC OUI 生成厂商 profile，通过 Controller 的 `/api/xxeasymesh/v1/vendors/save` API 注册 `display_name = 真实主机名`（如 `Lwrt`）；profile 的 caps 逐字段复制 native `xx_openwrt`，不改变任何 mesh 行为。守护进程每 120 秒重推一次，Controller 重启后也能自愈。
+- **开机自启**：`/etc/init.d/xxeasymesh-compat`（`USE_PROCD=1`、`START=90`，早于 xxeasymesh 的 `95`）用 procd 托管三个守护进程并支持异常自动拉起，`60-xxeasymesh-compat` 在首次启动时 enable 服务。
+- 相关文件：`files/etc/init.d/xxeasymesh-compat`、`files/etc/uci-defaults/60-xxeasymesh-compat`、`files/usr/share/xxeasymesh-compat/hostapd-compat.uc`、`files/usr/share/xxeasymesh-compat/sync-template.sh`、`files/usr/share/xxeasymesh-compat/hostname-display.sh`、`files/usr/share/xxeasymesh-compat/hostname-display.json.tpl`。若以后换用开源 `wpad`/mac80211 驱动或上游修复了 HAL，可移除这一层。
+
+#### LuCI 管理员密码修复（已随固件固化）
+
+这套固件的 musl `crypt()` 只支持 MD5（`$1$`），而 busybox `passwd` 默认用 SHA-256；LuCI 改密码时写死调用 `busybox passwd`（不带 `-a`），导致 `crypt()` 返回 NULL、报 `bad salt`，网页上改不了管理员密码。`files/etc/uci-defaults/61-luci-passwd-md5` 在首次启动时幂等修补 `luci.sys.user.setpasswd`，改用 `busybox passwd -a md5`，并补齐 dnsmasq 上游 DNS（`223.5.5.5` / `119.29.29.29`），顺带解决 `127.0.0.1` 解析 REFUSED、NTP 不同步、opkg 下载失败这一串连锁问题。真机验证：修补后 `setpasswd()` 返回 0、shadow 正确写入 MD5 哈希，网页可正常改密码。
 
 ## 刷机前准备
 

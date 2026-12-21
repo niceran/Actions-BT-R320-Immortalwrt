@@ -9,7 +9,11 @@
 #   2. sync-template.sh  - mirrors the controller WiFi template from the
 #      generic default_radioX sections into the real default_MT7981_1_X
 #      sections that actually broadcast on this closed-source driver.
+#   3. hostname-display.sh - pushes the real system hostname to the controller
+#      as this node's vendor display name (UI shows "Lwrt" instead of the
+#      hardcoded "XxEasyMesh OpenWrt Native Node"), re-asserting periodically.
 #
+USE_PROCD=1
 START=90
 STOP=15
 
@@ -17,11 +21,27 @@ UCODE=/usr/bin/ucode
 BASE=/usr/share/xxeasymesh-compat
 COMPAT_UC="$BASE/hostapd-compat.uc"
 SYNC_SH="$BASE/sync-template.sh"
+HN_SH="$BASE/hostname-display.sh"
+
+# Register a procd instance only when its script is present, without aborting
+# the remaining instances (a missing helper must not block the others).
+# Usage: run_instance <script> [interpreter] -- pass interpreter first if needed.
+run_instance() {
+	local script="$1"; shift
+	[ -f "$script" ] || return 0
+	procd_open_instance
+	procd_set_param command "$@" "$script"
+	procd_set_param respawn 3600 5 3
+	procd_set_param stdout 0
+	procd_set_param stderr 0
+	procd_close_instance
+}
 
 start_service() {
 	[ -x "$UCODE" ] || return 0
 	[ -f "$COMPAT_UC" ] || return 0
 
+	# hostapd ubus shim: ucode needs the interpreter + script as two params.
 	procd_open_instance
 	procd_set_param command "$UCODE" "$COMPAT_UC"
 	procd_set_param respawn 3600 5 3
@@ -29,11 +49,6 @@ start_service() {
 	procd_set_param stderr 0
 	procd_close_instance
 
-	[ -f "$SYNC_SH" ] || return 0
-	procd_open_instance
-	procd_set_param command /bin/sh "$SYNC_SH"
-	procd_set_param respawn 3600 5 3
-	procd_set_param stdout 0
-	procd_set_param stderr 0
-	procd_close_instance
+	run_instance "$SYNC_SH" /bin/sh
+	run_instance "$HN_SH" /bin/sh
 }

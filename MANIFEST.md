@@ -1,10 +1,28 @@
-# BT-R320 固件仓库手动覆盖说明（v5）
+# BT-R320 固件仓库手动覆盖说明（v6）
 
 ## 重要
-旧包 `bt-r320-manual-overwrite-v4.zip` 及更早的包已作废，请只用本包。
-本包修复设备上反复出现的无规律自动重启（Linux 6.6 uevent helper 内核崩溃）。
+旧包 `bt-r320-manual-overwrite-v5.zip` 及更早的包已作废，请只用本包。
+本包在 v5（uevent helper 崩溃修复）基础上，新增 XxEasyMesh + FRPC 插件、
+闭源 mtwifi 兼容层，以及 LuCI 改管理员密码 `bad salt` 修复——**直刷固件后全部自动生效，无需任何设备上手操作**。
 
-## 本次修复内容（v5 新增）
+## 本次修复内容（v6 新增）
+
+### A. XxEasyMesh + FRPC（编译期）
+- `bt-r320.config` 启用：`xxeasymesh`、`luci-app-xxeasymesh`、`frpc`、`luci-app-frpc`、
+  `luci-i18n-frpc-zh-cn`、`kmod-nft-bridge`；已移除 `mtk-easymesh`（与 XxEasyMesh 冲突）。
+- `Packages.sh` 从 GitHub 稀疏拉取两份源码（xxeasymesh 预编译 aarch64 二进制 + LuCI 界面），
+  并统一 LF 行尾，避免 `bad interpreter`。已实测上游路径有效。
+- `files/` 内置兼容层（overlay，刷进 rootfs，开机自启），修复闭源 mtwifi 下三处问题：
+  1. WiFi/BSS/客户端不上报 → `hostapd-compat.uc` 用 ucode 发布 `hostapd.ra0/rax0`；
+  2. 模板 SSID 不生效 → `sync-template.sh` 镜像到真实 radio + `60-xxeasymesh-compat` 建占位 section；
+  3. 节点名显示 `xx_openwrt` → `hostname-display.sh` 经 Controller API 注册真实主机名。
+
+### B. LuCI 改管理员密码报 `passwd: bad salt`（编译期 + 首次启动）
+- 根因：busybox passwd 默认 sha256，musl crypt 仅支持 MD5；LuCI 写死调 `busybox passwd` 不带 `-a`。
+- `files/etc/uci-defaults/61-luci-passwd-md5` 首次启动幂等给该调用加 `-a md5`，并补 dnsmasq 国内上游 DNS
+  （否则本地解析 REFUSED，opkg/NTP 全断）。已实测幂等且能自愈。
+
+## 本次修复内容（v5 新增，保留）
 
 根因：Linux 6.6.133 中 `CONFIG_UEVENT_HELPER=y` 且 helper 路径为
 `/sbin/hotplug`（该文件并不存在）。当某个 uevent 携带足够多的环境变量时，
@@ -30,7 +48,7 @@ call_usermodehelper_exec_async`。
 注意：如果漏传 `patches/` 目录，`build.sh` 会明确报错并停止，
 不会编译出仍会重启的固件。
 
-## 一、用本包覆盖/新增以下文件（22 个）
+## 一、用本包覆盖/新增以下文件（29 个）
 
 .gitattributes
 .gitignore
@@ -47,22 +65,32 @@ dts/filogic.mk
 dts/mt7981b-bt-r320.dts
 patches/kernel/912-kobject-uevent-reserve-envp-terminator.patch
 files/etc/init.d/01-fix-sysctl
+files/etc/init.d/xxeasymesh-compat
 files/etc/opkg/distfeeds.conf
 files/etc/uci-defaults/01-disable-uevent-helper
+files/etc/uci-defaults/60-xxeasymesh-compat
+files/etc/uci-defaults/61-luci-passwd-md5
 files/etc/uci-defaults/99-system-defaults
 files/etc/uci-defaults/99-yuzhii-uboot.sh
 files/etc/uci-defaults/zzzz-vantage-theme
+files/usr/share/xxeasymesh-compat/hostapd-compat.uc
+files/usr/share/xxeasymesh-compat/hostname-display.json.tpl
+files/usr/share/xxeasymesh-compat/hostname-display.sh
+files/usr/share/xxeasymesh-compat/sync-template.sh
 yuzhii/README.md
 yuzhii/mt7981-bt-r320-gpt.json
 
-本次修复至少需要覆盖：
-- patches/kernel/912-kobject-uevent-reserve-envp-terminator.patch（新增）
-- files/etc/uci-defaults/01-disable-uevent-helper（新增）
-- build.sh
-- README.md
-- bt-r320-24.10-6.6.md
+本次 v6 新增至少要覆盖（XxEasyMesh + 改密码修复）：
+- bt-r320.config（启用插件，已移除 mtk-easymesh）
+- Packages.sh（拉取两份源码 + LF 化）
+- files/etc/init.d/xxeasymesh-compat（新增）
+- files/etc/uci-defaults/60-xxeasymesh-compat（新增，建占位 section）
+- files/etc/uci-defaults/61-luci-passwd-md5（新增，改密码 bad salt + DNS）
+- files/usr/share/xxeasymesh-compat/ 下 4 个文件（新增）
+- README.md、bt-r320-24.10-6.6.md
 
-建议直接用 v5 整包覆盖，避免再漏文件。
+建议直接用 v6 整包覆盖，避免再漏文件。可行的话，用 `bt-r320-xxeasymesh-compat.patch`
+在干净克隆上 `git apply` 一次性拿到 README/config 说明 + 7 个 files/ 文件。
 
 ## 二、删除以下旧文件（5 个）
 
@@ -84,8 +112,20 @@ dts/mt7981b-globitel-bt-r320-emmc.dts    # 已由 dts/mt7981b-bt-r320.dts 取代
 预期第一行输出为空，第二行为 `CONFIG_UEVENT_HELPER_PATH=""`。
 观察一段时间后 `/sys/fs/pstore/` 不应再新增 Oops/Panic 记录，uptime 持续增长。
 
+刷入 v6 固件后，可在路由器上只读验证 XxEasyMesh 与改密码修复：
+
+    /etc/init.d/xxeasymesh-compat status
+    ubus list | grep hostapd
+    grep 'busybox passwd' /usr/lib/lua/luci/sys.lua
+    uci show dhcp.@dnsmasq[0].server
+
+预期：服务 running；出现 `hostapd.ra0`/`hostapd.rax0`；passwd 那行含 `-a md5`；
+dnsmasq server 含 223.5.5.5/119.29.29.29。然后在 LuCI 网页改一次 root 密码确认不再报 bad salt。
+
 本次固件包含：
 - Linux 6.6 uevent helper 崩溃修复（消除自动重启）
+- XxEasyMesh 2.0.3 + LuCI 界面 + FRPC（含闭源 mtwifi 兼容层，模板/WiFi 上报/主机名全部自动修复）
+- LuCI 改管理员密码 bad salt 修复 + dnsmasq 上游 DNS 兜底（NTP/opkg 正常）
 - Yuzhii0718 U-Boot default/stock eMMC GPT 布局适配
 - Vantage 主题 + Vantage 仪表盘（v1.3.0，首次启动自动选中）
 - Tailscale 及 LuCI 管理页面、中文翻译
