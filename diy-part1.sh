@@ -9,10 +9,11 @@
 sed -i '/golang/d' feeds.conf.default
 echo 'src-git golang https://github.com/orgx2812/golang' >> feeds.conf.default
 
-# Vantage LuCI theme (stable release; supports OpenWrt/ImmortalWrt 24.10).
-# Pinned to v1.3.0 so builds stay reproducible.
-grep -q '^src-git vantage ' feeds.conf.default || \
-  echo 'src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;v1.3.0' >> feeds.conf.default
+# Vantage LuCI theme + dashboard. Track the upstream default branch (main)
+# so every build automatically picks up the latest release. No version pin.
+# Drop any pre-existing pinned entry first, then (re)add the unpinned feed.
+sed -i '/^src-git vantage /d' feeds.conf.default
+echo 'src-git vantage https://github.com/anothaDev/luci-theme-vantage.git' >> feeds.conf.default
 
 # NetWiz - minimalist network setup wizard (pinned to the version declared
 # in its Makefile: v1.7.5). The repo root contains the luci-app-netwiz

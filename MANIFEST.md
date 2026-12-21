@@ -127,7 +127,7 @@ dnsmasq server 含 223.5.5.5/119.29.29.29。然后在 LuCI 网页改一次 root 
 - XxEasyMesh 2.0.3 + LuCI 界面 + FRPC（含闭源 mtwifi 兼容层，模板/WiFi 上报/主机名全部自动修复）
 - LuCI 改管理员密码 bad salt 修复 + dnsmasq 上游 DNS 兜底（NTP/opkg 正常）
 - Yuzhii0718 U-Boot default/stock eMMC GPT 布局适配
-- Vantage 主题 + Vantage 仪表盘（v1.3.0，首次启动自动选中）
+- Vantage 主题 + Vantage 仪表盘（自动跟踪上游 `main` 最新版，首次启动自动选中）
 - Tailscale 及 LuCI 管理页面、中文翻译
 - NetWiz 网络设置向导（v1.7.5，简繁中文）
 - 默认主机名/设备名与 Wi-Fi SSID 前缀 Lwrt

@@ -12,7 +12,7 @@
 - 支持 GitHub Actions 手动触发云编译
 - 自动上传编译产物到 GitHub Actions Artifact
 - 可自动发布固件到 GitHub Releases
-- **默认使用 LuCI Vantage 主题 + 仪表盘**（固定 v1.3.0），同时保留 Argon 作为备用
+- **默认使用 LuCI Vantage 主题 + 仪表盘**（自动跟踪上游 `main` 最新版本，无需手动固定版本号），同时保留 Argon 作为备用
 - 内置 Tailscale 及 LuCI 管理页面
 - 内置 [NetWiz 网络设置向导](https://github.com/huchd0/luci-app-netwiz)（v1.7.5，含简繁中文）
 - **修复 Linux 6.6 uevent helper 内核崩溃导致的自动重启**（内核补丁 + 运行时兜底）
@@ -199,7 +199,7 @@ dts/mt7981b-bt-r320.dts
 
 | 项目 | 默认值 | 说明 |
 | --- | --- | --- |
-| LuCI 主题 | [Vantage](https://github.com/anothaDev/luci-theme-vantage) | 固定 `v1.3.0`，通过 feed 接入；`zzzz-vantage-theme` 在首次启动时强制选中，之后可自由切换 |
+| LuCI 主题 | [Vantage](https://github.com/anothaDev/luci-theme-vantage) | 自动跟踪上游 `main` 最新版本（不固定版本号，每次编译取最新）；`zzzz-vantage-theme` 在首次启动时强制选中，之后可自由切换 |
 | Vantage 仪表盘 | `luci-app-vantage` | 登录后默认落地页，显示网络链路、CPU/内存、Wi-Fi、客户端、端口与防火墙状态，含中文翻译 |
 | 主机名 / 设备名称 | `Lwrt` | 同时作为 system description 与 Tailscale 默认机器名 |
 | Wi-Fi SSID | `Lwrt`、`Lwrt_2.4G`、`Lwrt_5G` | 由 `99-system-defaults` 替换首次启动时生成的 `ImmortalWrt` 前缀；若原 SSID 带随机后缀则保留为 `Lwrt_<后缀>` |
