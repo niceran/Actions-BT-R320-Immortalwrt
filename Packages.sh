@@ -122,6 +122,25 @@ find ./xxeasymesh/src -type f \( -name '*.sh' -o -name '*.init' -o -name '*.conf
     -exec sed -i 's/\r$//' {} +
 
 # ============================================================================
+# luci-app-xxeasymesh - LuCI web UI for XxEasyMesh (Services -> XxEasyMesh)
+# ============================================================================
+# Lives in a different repo (Actions-PonWrt-AN758X); sparse-clone only this
+# package dir. Its rpcd/cgi-bin scripts are CRLF with #!/bin/sh -> normalize
+# to LF or /etc/init.d-style scripts fail with "bad interpreter" on device.
+rm -rf ./luci-app-xxeasymesh ./luci-xxem-src
+git clone --depth=1 --filter=blob:none --no-checkout --single-branch --branch main \
+    https://github.com/qwe-qaq/Actions-PonWrt-AN758X.git ./luci-xxem-src
+(
+    cd ./luci-xxem-src || exit 1
+    git sparse-checkout init --cone
+    git sparse-checkout set packages/luci-app-xxeasymesh
+    git checkout
+)
+mv ./luci-xxem-src/packages/luci-app-xxeasymesh ./luci-app-xxeasymesh
+rm -rf ./luci-xxem-src
+find ./luci-app-xxeasymesh -type f -exec sed -i 's/\r$//' {} +
+
+# ============================================================================
 # Proxy & networking packages
 # ============================================================================
 # UPDATE_PACKAGE "openclash" "vernesong/OpenClash" "dev" "pkg"

@@ -205,7 +205,7 @@ dts/mt7981b-bt-r320.dts
 | Wi-Fi SSID | `Lwrt`、`Lwrt_2.4G`、`Lwrt_5G` | 由 `99-system-defaults` 替换首次启动时生成的 `ImmortalWrt` 前缀；若原 SSID 带随机后缀则保留为 `Lwrt_<后缀>` |
 | Tailscale | `tailscale` + `luci-app-tailscale` | 守护进程来自 `immortalwrt/packages` feed，LuCI 页面来自 `asvow/luci-app-tailscale`，含中文翻译 |
 | NetWiz | `luci-app-netwiz` | 极简网络设置向导，固定 `v1.7.5`，通过 feed 接入，含简体/繁体中文翻译 |
-| XxEasyMesh | `xxeasymesh` | EasyMesh R2 控制器/代理守护进程（预编译 aarch64 二进制，2.0.3），内置 Web UI 与 API，默认监听 `0.0.0.0:7890`；替代原 mtk-easymesh，不提供 LuCI 页面 |
+| XxEasyMesh | `xxeasymesh` + `luci-app-xxeasymesh` | EasyMesh R2 控制器/代理守护进程（预编译 aarch64 二进制，2.0.3），内置 Web UI :7890；并加入 LuCI 概览页（服务 → XxEasyMesh）；替代原 mtk-easymesh |
 | FRP 客户端 | `frpc` + `luci-app-frpc` | frp 内网穿透客户端（feeds 内置 v0.51.3），含 LuCI 管理页与简体中文翻译 |
 
 `diy-part1.sh` 负责加入 Vantage 与 NetWiz feed，`Packages.sh` 负责拉取 Tailscale 的 LuCI 页面。
@@ -216,7 +216,8 @@ NetWiz 是纯脚本应用，无需额外编译依赖；在 LuCI 菜单末尾的�
 
 - `Packages.sh` 从 `qwe-qaq/Actions-OpenWrt-AN758X` 稀疏克隆 `packages/xxeasymesh` 子目录到 `openwrt/package/`，并把自带的 CRLF 脚本转成 LF（否则 `/etc/init.d/xxeasymesh` 在设备上会报 bad interpreter）。
 - `xxeasymeshd` 是**上游预编译的 aarch64 静态 Go 二进制**，本包不交叉编译，只做 sha256 校验与安装。BT-R320 的 `CONFIG_ARCH="aarch64"`，因此能通过 Makefile 的架构检查。上游没有公开源码；固件内含 `mtk_turnkey` 与 H3C 两套厂商参数。
-- 它自带 Web 管理界面，编译后进 `http://<路由器IP>:7890/` 配置，而不是 LuCI 页面。默认 `enabled=1`，开机自启；依赖 `nftables` + `kmod-nft-bridge` + `ubus` + `jshn`，相关配置已启用。
+- `luci-app-xxeasymesh` 从 `qwe-qaq/Actions-PonWrt-AN758X` 稀疏克隆 `packages/luci-app-xxeasymesh` 子目录到 `openwrt/package/`，是纯 LuCI 界面包（`LUCI_PKGARCH:=all`，无二进制），提供「服务 → XxEasyMesh」概览页（状态/日志/票据登录/重启/配置回滚/一键转 AP 代理）。它的 rpcd 与 cgi-bin 脚本同为 CRLF，打包前一并转成 LF。
+- 守护进程自带 Web 管理界面 `http://<路由器IP>:7890/`；同时可用 LuCI → 服务 → XxEasyMesh 查看状态。默认 `enabled=1`，开机自启；依赖 `nftables` + `kmod-nft-bridge` + `ubus` + `jshn` + `rpcd`，相关配置已启用。
 - 这是与 mtk-easymesh（wapp/bs20）**二选一**的方案：已移除 `luci-app-mtk-easymesh` 及其语言包和 `mtwifi-wapp`，避免两套 EasyMesh 同时改写无线配置。XxEasyMesh 通过 UCI/ubus 与 hostapd 交互，实际联网效果需在真机验证。
 - `frpc` / `luci-app-frpc` / `luci-i18n-frpc-zh-cn` 来自 `immortalwrt/packages` 与 `immortalwrt/luci` 的 `openwrt-24.10` feed，无需额外仓库。默认未启用服务，需在 LuCI → 服务 → Frp 客户端内填写服务端地址与 token 后启用。
 
