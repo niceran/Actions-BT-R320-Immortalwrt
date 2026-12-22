@@ -1,9 +1,12 @@
-# BT-R320 固件仓库手动覆盖说明（v6）
+# BT-R320 固件仓库手动覆盖说明（v6.1）
 
 ## 重要
 旧包 `bt-r320-manual-overwrite-v5.zip` 及更早的包已作废，请只用本包。
 本包在 v5（uevent helper 崩溃修复）基础上，新增 XxEasyMesh + FRPC 插件、
 闭源 mtwifi 兼容层，以及 LuCI 改管理员密码 `bad salt` 修复——**直刷固件后全部自动生效，无需任何设备上手操作**。
+
+v6.1 增量：新增 `ensure-agent-role.sh` 常驻守护（每 60 秒兜底 role=agent）。
+uci-defaults 只在首次启动跑一次，"保留配置"刷机不会重跑；此守护保证每次刷机/重启后自动修回 agent，无需手动干预。
 
 ## 本次修复内容（v6 新增）
 
@@ -48,7 +51,7 @@ call_usermodehelper_exec_async`。
 注意：如果漏传 `patches/` 目录，`build.sh` 会明确报错并停止，
 不会编译出仍会重启的固件。
 
-## 一、用本包覆盖/新增以下文件（29 个）
+## 一、用本包覆盖/新增以下文件（30 个）
 
 .gitattributes
 .gitignore
@@ -77,6 +80,7 @@ files/usr/share/xxeasymesh-compat/hostapd-compat.uc
 files/usr/share/xxeasymesh-compat/hostname-display.json.tpl
 files/usr/share/xxeasymesh-compat/hostname-display.sh
 files/usr/share/xxeasymesh-compat/sync-template.sh
+files/usr/share/xxeasymesh-compat/ensure-agent-role.sh
 yuzhii/README.md
 yuzhii/mt7981-bt-r320-gpt.json
 
@@ -86,7 +90,7 @@ yuzhii/mt7981-bt-r320-gpt.json
 - files/etc/init.d/xxeasymesh-compat（新增）
 - files/etc/uci-defaults/60-xxeasymesh-compat（新增，建占位 section）
 - files/etc/uci-defaults/61-luci-passwd-md5（新增，改密码 bad salt + DNS）
-- files/usr/share/xxeasymesh-compat/ 下 4 个文件（新增）
+- files/usr/share/xxeasymesh-compat/ 下 5 个文件（新增，含 ensure-agent-role.sh 常驻守护）
 - README.md、bt-r320-24.10-6.6.md
 
 建议直接用 v6 整包覆盖，避免再漏文件。可行的话，用 `bt-r320-xxeasymesh-compat.patch`

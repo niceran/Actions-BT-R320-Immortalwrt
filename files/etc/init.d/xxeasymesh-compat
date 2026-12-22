@@ -12,6 +12,9 @@
 #   3. hostname-display.sh - pushes the real system hostname to the controller
 #      as this node's vendor display name (UI shows "Lwrt" instead of the
 #      hardcoded "XxEasyMesh OpenWrt Native Node"), re-asserting periodically.
+#   4. ensure-agent-role.sh - keeps role=agent/controller_url pinned at runtime,
+#      so a "keep settings" sysupgrade or an agent that flips back to
+#      controller_headless self-heals without any manual intervention.
 #
 USE_PROCD=1
 START=90
@@ -22,6 +25,7 @@ BASE=/usr/share/xxeasymesh-compat
 COMPAT_UC="$BASE/hostapd-compat.uc"
 SYNC_SH="$BASE/sync-template.sh"
 HN_SH="$BASE/hostname-display.sh"
+ROLE_SH="$BASE/ensure-agent-role.sh"
 
 # Register a procd instance only when its script is present, without aborting
 # the remaining instances (a missing helper must not block the others).
@@ -51,4 +55,5 @@ start_service() {
 
 	run_instance "$SYNC_SH" /bin/sh
 	run_instance "$HN_SH" /bin/sh
+	run_instance "$ROLE_SH" /bin/sh
 }

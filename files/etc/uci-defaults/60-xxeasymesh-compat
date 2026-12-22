@@ -12,12 +12,16 @@ fi
 # controller_url; in that state xxeasymeshd declares itself
 # "controller_headless" and never registers as an agent, so the controller
 # cannot push the WiFi template nor see our IP/WiFi status. Only replace the
-# default (auto) and empty URL, so a manually configured role/controller is
-# respected on subsequent boots. Controller address defaults to 192.168.100.1.
+# known-bad values (empty / auto / controller_headless) and an empty URL, so
+# a manually configured role/controller is respected. Controller defaults to
+# 192.168.100.1.
+# NOTE: this is one-shot (first boot only). A "keep settings" sysupgrade will
+# NOT re-run it; ensure-agent-role.sh (started by init.d/xxeasymesh-compat)
+# is the runtime backstop that keeps the role pinned on every boot.
 role=$(uci -q get xxeasymesh.main.role 2>/dev/null)
-if [ -z "$role" ] || [ "$role" = "auto" ]; then
-	uci set xxeasymesh.main.role=agent
-fi
+case "$role" in
+	""|auto|controller_headless) uci set xxeasymesh.main.role=agent ;;
+esac
 if [ -z "$(uci -q get xxeasymesh.main.controller_url 2>/dev/null)" ]; then
 	uci set xxeasymesh.main.controller_url=http://192.168.100.1:7890
 fi
